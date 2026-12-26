@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Clone repo
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Set env
         run: echo "RELEASE_VERSION=${GITHUB_REF#refs/*/}" >> $GITHUB_ENV
@@ -80,7 +80,7 @@ jobs:
           zip -r "${GITHUB_WORKSPACE}/TizenBrew-buildResult.zip" .buildResult
 
       - name: Upload TizenBrew Build Results
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: TizenBrew-buildResult-${{ github.sha }}
           path: TizenBrew-buildResult.zip
