@@ -1,4 +1,3 @@
-
 name: Build TizenBrew Standalone Application and Release
 
 on:
@@ -13,6 +12,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - name: Clone repo
         uses: actions/checkout@v4
@@ -23,7 +23,7 @@ jobs:
       - name: Install modules and transpile service
         working-directory: tizenbrew-app/TizenBrew/service-nextgen/service
         run: |
-          sudo apt install -y expect zip coreutils
+          sudo apt install -y zip coreutils
           sudo curl -Lo /usr/bin/ldid https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus7/ldid_linux_x86_64
           sudo chmod a+rwx /usr/bin/ldid
           npm install
@@ -60,56 +60,36 @@ jobs:
           rm ./tizen-installer
           echo 'export PATH=$PATH:${GITHUB_WORKSPACE}/tizen-studio/tools/ide/bin' >> .bashrc
 
-      - name: Prepare Tizen Certificate
-        run: |
-          mkdir -p "${GITHUB_WORKSPACE}/tizen-studio-data/keystore/author/"
-          echo "${{ secrets.TIZEN_AUTHOR_KEY }}" | base64 -d > "${GITHUB_WORKSPACE}/tizen-studio-data/keystore/author/tizenbrew-author.p12"
-          ./tizen-studio/tools/ide/bin/tizen cli-config "profiles.path=${GITHUB_WORKSPACE}/tizen-studio-data/profile/profiles.xml"
-          cp .github/assets/profiles.xml "${GITHUB_WORKSPACE}/tizen-studio-data/profile/profiles.xml"
-          sed -i "s|\$GITHUB_WORKSPACE|${GITHUB_WORKSPACE}|g" "${GITHUB_WORKSPACE}/tizen-studio-data/profile/profiles.xml"
-          sed -i "s|\$KEY_PW|${{ secrets.TIZEN_AUTHOR_KEY_PW }}|g" "${GITHUB_WORKSPACE}/tizen-studio-data/profile/profiles.xml"
-          chmod 755 "./tizen-studio-data/profile/profiles.xml"
-
       - name: Build TizenBrew
         working-directory: tizenbrew-app/TizenBrew
         run: |
           ${GITHUB_WORKSPACE}/tizen-studio/tools/ide/bin/tizen build-web -e ".*" -e "node_modules/*" -e "package*.json" -e "yarn.lock"
 
-      - name: Package TizenBrew for Old Tizen
-        env:
-          PASSWORD: ${{ secrets.TIZEN_AUTHOR_KEY_PW }}
-          APP_PATH: tizenbrew-app/TizenBrew
-          CERT: TizenBrew-Old
+      - name: Verify Build Results
+        working-directory: tizenbrew-app/TizenBrew
         run: |
-          expect ./package.exp
-          cat "${GITHUB_WORKSPACE}/tizen-studio-data/cli/logs/cli.log"
-          mv tizenbrew-app/TizenBrew/release/TizenBrewNextGeneration.wgt tizenbrew-app/TizenBrew/release/TizenBrewStandalone-Old.wgt
+          test -d .buildResult
+          test -f .buildResult/config.xml
+          echo "Build result files:"
+          du -sh .buildResult
+          find .buildResult -maxdepth 2 -type f | head -50
 
-      - name: Upload TizenBrew package artifact for Old Tizen
+      - name: Archive TizenBrew Build Results
+        working-directory: tizenbrew-app/TizenBrew
+        run: |
+          zip -r "${GITHUB_WORKSPACE}/TizenBrew-buildResult.zip" .buildResult
+
+      - name: Upload TizenBrew Build Results
         uses: actions/upload-artifact@v4
         with:
-          name: app-${{ github.sha }}-old.wgt
-          path: tizenbrew-app/TizenBrew/release/TizenBrewStandalone-Old.wgt
-
-      - name: Package TizenBrew for Tizen 9 and 10
-        env:
-          PASSWORD: ${{ secrets.TIZEN_AUTHOR_KEY_PW }}
-          APP_PATH: tizenbrew-app/TizenBrew
-          CERT: TizenBrew-New
-        run: |
-          expect ./package.exp
-          cat "${GITHUB_WORKSPACE}/tizen-studio-data/cli/logs/cli.log"
-
-      - name: Upload TizenBrew package artifact for Tizen 9 and 10
-        uses: actions/upload-artifact@v4
-        with:
-          name: app-${{ github.sha }}-tizen9-10.wgt
-          path: tizenbrew-app/TizenBrew/release/TizenBrewNextGeneration.wgt
+          name: TizenBrew-buildResult-${{ github.sha }}
+          path: TizenBrew-buildResult.zip
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Release TizenBrew Build Results
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v1
         with:
           tag_name: ${{ env.RELEASE_VERSION }}
-          files: |
-            tizenbrew-app/TizenBrew/release/*
+          files: TizenBrew-buildResult.zip
