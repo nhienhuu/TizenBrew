@@ -4,7 +4,7 @@ on:
   push:
     tags:
       - 'v*.*.*'
-
+  workflow_dispatch:
 env:
   TIZEN_STUDIO_VER: 5.6
 
